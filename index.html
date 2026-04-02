@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+
+<html lang="zh-TW">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+    <title>Busan Trip Pro - Ultimate Edition</title>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Gamja+Flower&display=swap" rel="stylesheet">
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+
+        body {
+
+            font-family: 'Noto Sans TC', sans-serif;
+
+            background-color: #FFFDF0;
+
+            color: #4A4A4A;
+
+            overflow-x: hidden;
+
+            -webkit-font-smoothing: antialiased;
+
+        }
+
+        .korean-font { font-family: 'Gamja Flower', cursive; }
+
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        
+
+        .date-active {
+
+            background-color: #FFEC99;
+
+            transform: scale(1.08);
+
+            box-shadow: 0 8px 15px rgba(255, 230, 100, 0.4);
+
+            border: 2px solid #FDE047;
+
+        }
+
+        
+
+        #map { height: 320px; border-radius: 2.5rem; z-index: 10; }
+
+        
+
+        /* 定位點動畫 */
+
+        .user-location-marker {
+
+            background: #3B82F6;
+
+            border: 3px solid white;
+
+            border-radius: 50%;
+
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.6);
+
+            animation: pulse 2s infinite;
+
+        }
+
+        @keyframes pulse {
+
+            0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+
+            70% { transform: scale(1.1); box-shadow: 0 0 0 12px rgba(59, 130, 246, 0); }
+
+            100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+
+        }
+
+
+
+        .custom-marker {
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            background: #FACC15;
+
+            border: 2px solid white;
+
+            border-radius: 50% 50% 50% 0;
+
+            transform: rotate(-45deg);
+
+            color: white;
+
+            font-weight: bold;
+
+            width: 32px !important;
+
+            height: 32px !important;
+
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+
+        }
+
+        .custom-marker span { transform: rotate(45deg); font-size: 12px; }
+
+
+
+        .trip-card {
+
+            transition: all 0.2s ease;
+
+        }
+
+        .trip-card:active {
+
+            transform: scale(0.98);
+
+            background-color: #FEFCE8;
+
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <div id="app" class="max-w-md mx-auto min-h-screen pb-32 bg-[#FFFDF0] relative shadow-2xl overflow-hidden">
+
+        
+
+        <!-- Header -->
+
+        <header class="p-6 pt-10 flex justify-between items-center bg-white/40 backdrop-blur-sm border-b border-yellow-50">
+
+            <div>
+
+                <h1 class="text-3xl font-bold text-yellow-800 korean-font">Busan </h1>
+
+                <p class="text-[10px] text-yellow-600/60 font-bold tracking-[0.2em] uppercase">Birthday Trip</p>
+
+            </div>
+
+            <div class="bg-white/80 px-4 py-2 rounded-2xl flex items-center shadow-sm border border-yellow-100">
+
+                <span class="text-xl mr-2">🌤️</span>
+
+                <span class="text-sm font-bold text-yellow-700">17°C</span>
+
+            </div>
+
+        </header>
+
+
+
+        <!-- 日期導航 -->
+
+        <div class="px-4 py-4 overflow-x-auto hide-scrollbar flex space-x-4 sticky top-0 bg-[#FFFDF0]/90 backdrop-blur-md z-40">
+
+            <button 
+
+                v-for="(day, index) in schedule" 
+
+                :key="index"
+
+                @click="activeDay = index"
+
+                class="flex-shrink-0 w-16 h-20 rounded-2xl flex flex-col items-center justify-center transition-all duration-300"
+
+                :class="activeDay === index ? 'date-active' : 'bg-white text-gray-400 border border-yellow-50'"
+
+            >
+
+                <span class="text-[10px] font-bold">{{ day.weekday }}</span>
+
+                <span class="text-2xl font-bold leading-none my-1">{{ day.date.split('/')[1] }}</span>
+
+                <span class="text-[10px]">{{ day.date.split('/')[0] }}月</span>
+
+            </button>
+
+        </div>
+
+
+
+        <!-- 主頁面：地圖與行程 -->
+
+        <main v-show="activeTab === 'home'" class="p-5 animate-scale-up">
+
+            <div class="relative mb-6">
+
+                <div id="map" class="shadow-xl border-4 border-white"></div>
+
+                <button @click="locateUser" class="absolute bottom-6 right-4 z-[20] w-12 h-12 bg-white rounded-full shadow-lg flex items-center justify-center text-blue-500 border border-gray-100 active:scale-90">
+
+                    <i data-lucide="locate-fixed"></i>
+
+                </button>
+
+            </div>
+
+
+
+            <div class="space-y-6">
+
+                <div class="flex justify-between items-center px-2">
+
+                    <h2 class="text-xl font-bold text-gray-800 flex items-center">
+
+                        <i data-lucide="calendar" class="w-5 h-5 mr-2 text-yellow-600"></i>
+
+                        行程安排
+
+                    </h2>
+
+                    <button @click="openAddModal" class="text-xs font-bold text-white bg-yellow-400 px-4 py-2 rounded-full shadow-md active:scale-95">新增</button>
+
+                </div>
+
+
+
+                <div v-for="(task, idx) in currentDayTasks" :key="idx" class="relative group pl-8">
+
+                    <div class="absolute left-0 top-0 bottom-0 flex flex-col items-center">
+
+                        <div class="w-4 h-4 rounded-full bg-yellow-400 border-4 border-white shadow-sm z-10"></div>
+
+                        <div class="w-0.5 h-full bg-yellow-100 -mt-1"></div>
+
+                    </div>
+
+
+
+                    <div class="bg-white rounded-[2rem] p-5 shadow-sm border border-yellow-50 mb-4 trip-card" @click="openEditModal(idx)">
+
+                        <div class="flex justify-between items-center mb-2">
+
+                            <span class="text-[11px] font-black text-yellow-600 bg-yellow-50 px-3 py-1 rounded-full uppercase">{{ task.time }}</span>
+
+                            <i data-lucide="more-horizontal" class="text-gray-300 w-4 h-4"></i>
+
+                        </div>
+
+                        <h3 class="font-bold text-gray-800 text-lg mb-1">{{ task.location }}</h3>
+
+                        <p v-if="task.address" class="text-[10px] text-gray-400 mb-2 truncate">
+
+                            <i data-lucide="map-pin" class="inline w-3 h-3 mr-1"></i> {{ task.address }}
+
+                        </p>
+
+                        <div v-if="task.note" class="text-xs text-gray-500 bg-gray-50 p-3 rounded-2xl border-l-4 border-yellow-200">
+
+                            {{ task.note }}
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </main>
+
+
+
+        <!-- 行李清單分頁 -->
+
+        <main v-show="activeTab === 'checklist'" class="p-8 pb-20 animate-slide-up">
+
+            <h2 class="text-3xl font-bold korean-font text-yellow-800 mb-8">行李備忘錄</h2>
+
+            <div class="space-y-8">
+
+                <div v-for="cat in checklist" :key="cat.title">
+
+                    <div class="flex items-center mb-4">
+
+                        <div class="w-1 h-6 bg-yellow-400 rounded-full mr-3"></div>
+
+                        <h3 class="font-bold text-gray-700">{{ cat.title }}</h3>
+
+                        <span class="ml-auto text-[10px] bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">{{ cat.items.filter(i => i.checked).length }}/{{ cat.items.length }}</span>
+
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+
+                        <div v-for="item in cat.items" :key="item.name" 
+
+                             @click="item.checked = !item.checked"
+
+                             class="flex items-center p-4 bg-white rounded-3xl shadow-sm border border-yellow-50 transition-all cursor-pointer"
+
+                             :class="item.checked ? 'opacity-40 bg-gray-50' : 'active:bg-yellow-50'">
+
+                            <div class="w-5 h-5 rounded-full border-2 mr-3 flex items-center justify-center transition-colors"
+
+                                 :class="item.checked ? 'bg-yellow-400 border-yellow-400' : 'border-yellow-200'">
+
+                                <i v-show="item.checked" data-lucide="check" class="w-3 h-3 text-white"></i>
+
+                            </div>
+
+                            <span class="text-sm font-medium" :class="item.checked ? 'line-through text-gray-400' : 'text-gray-600'">{{ item.name }}</span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </main>
+
+
+
+        <!-- 匯率工具分頁 -->
+
+        <main v-show="activeTab === 'tool'" class="p-8 pb-20 animate-slide-up">
+
+            <h2 class="text-3xl font-bold korean-font text-yellow-800 mb-8">匯率換算</h2>
+
+            <div class="bg-white p-10 rounded-[3rem] shadow-xl border border-yellow-50 space-y-8">
+
+                <div>
+
+                    <label class="text-[10px] font-bold text-gray-300 mb-3 block uppercase tracking-widest">KRW 韓元 (₩)</label>
+
+                    <input type="number" v-model="exchange.krw" @input="convertToTwd" class="w-full text-5xl font-black text-yellow-500 outline-none bg-transparent">
+
+                </div>
+
+                <div class="flex justify-center"><i data-lucide="arrow-down-up" class="text-gray-200"></i></div>
+
+                <div>
+
+                    <label class="text-[10px] font-bold text-gray-300 mb-3 block uppercase tracking-widest">TWD 台幣 ($)</label>
+
+                    <input type="number" v-model="exchange.twd" @input="convertToKrw" class="w-full text-5xl font-black text-gray-700 outline-none bg-transparent">
+
+                </div>
+
+            </div>
+
+            <p class="mt-6 text-center text-xs text-gray-400 italic">目前以 1 TWD = 42 KRW 計算</p>
+
+        </main>
+
+
+
+        <!-- 翻譯工具分頁 -->
+
+        <main v-show="activeTab === 'translate'" class="p-8 pb-20 animate-slide-up">
+
+            <h2 class="text-3xl font-bold korean-font text-yellow-800 mb-8">翻譯</h2>
+
+            <div class="space-y-6">
+
+                <div class="relative">
+
+                    <textarea v-model="transInput" placeholder="輸入中文..." class="w-full h-44 p-8 bg-white rounded-[3rem] shadow-sm outline-none border-none resize-none text-lg"></textarea>
+
+                    <button @click="translateText" class="absolute bottom-4 right-4 bg-yellow-400 text-white p-4 rounded-full shadow-lg active:scale-90">
+
+                        <i data-lucide="arrow-right"></i>
+
+                    </button>
+
+                </div>
+
+                <div v-if="transOutput" class="p-8 bg-yellow-50 rounded-[3rem] border-4 border-white shadow-inner animate-scale-up">
+
+                    <p class="text-xs text-yellow-600 mb-4 font-bold uppercase tracking-widest">韓文翻譯 / 讀音</p>
+
+                    <p class="text-3xl font-black text-gray-800 leading-tight">{{ transOutput }}</p>
+
+                </div>
+
+                <!-- 常用語 -->
+
+                <div class="grid grid-cols-2 gap-2 mt-4">
+
+                    <button v-for="phrase in ['你好', '多少錢', '謝謝', '地址']" @click="transInput = phrase; translateText()" class="text-xs py-2 bg-white rounded-full border border-yellow-100 text-gray-400 active:bg-yellow-50">{{ phrase }}</button>
+
+                </div>
+
+            </div>
+
+        </main>
+
+
+
+        <!-- 底部選單 -->
+
+        <div class="fixed bottom-8 left-1/2 -translate-x-1/2 w-[90%] max-w-sm h-16 bg-white/80 backdrop-blur-xl rounded-full shadow-2xl flex items-center justify-around px-6 z-[100] border border-white">
+
+            <button @click="activeTab = 'home'" :class="activeTab === 'home' ? 'text-yellow-500 scale-110' : 'text-gray-300'" class="transition-all"><i data-lucide="map"></i></button>
+
+            <button @click="activeTab = 'checklist'" :class="activeTab === 'checklist' ? 'text-yellow-500 scale-110' : 'text-gray-300'" class="transition-all"><i data-lucide="list-checks"></i></button>
+
+            <button @click="activeTab = 'tool'" :class="activeTab === 'tool' ? 'text-yellow-500 scale-110' : 'text-gray-300'" class="transition-all"><i data-lucide="calculator"></i></button>
+
+            <button @click="activeTab = 'translate'" :class="activeTab === 'translate' ? 'text-yellow-500 scale-110' : 'text-gray-300'" class="transition-all"><i data-lucide="languages"></i></button>
+
+        </div>
+
+
+
+        <!-- 編輯行程彈窗 -->
+
+        <transition name="modal">
+
+            <div v-if="showAddModal || showEditModal" class="fixed inset-0 z-[200] flex items-end justify-center p-4">
+
+                <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="closeModal"></div>
+
+                <div class="relative bg-[#FFFDF0] w-full rounded-[3rem] p-8 shadow-2xl space-y-5 animate-slide-up">
+
+                    <div class="flex justify-between items-center">
+
+                        <h2 class="text-2xl font-bold">{{ showEditModal ? '編輯細節' : '新增計畫' }}</h2>
+
+                        <button v-if="showEditModal" @click="deleteTask" class="bg-red-50 text-red-400 p-3 rounded-full"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
+
+                    </div>
+
+                    <div class="space-y-4">
+
+                        <div class="flex items-center bg-white p-4 rounded-3xl shadow-sm">
+
+                            <i data-lucide="clock" class="w-4 h-4 text-yellow-500 mr-3"></i>
+
+                            <input v-model="formTask.time" type="time" class="flex-1 outline-none bg-transparent font-bold">
+
+                        </div>
+
+                        <div class="flex items-center bg-white p-4 rounded-3xl shadow-sm">
+
+                            <i data-lucide="map-pin" class="w-4 h-4 text-yellow-500 mr-3"></i>
+
+                            <input v-model="formTask.location" type="text" placeholder="景點名稱" class="flex-1 outline-none bg-transparent">
+
+                        </div>
+
+                        <div class="flex items-center bg-white p-4 rounded-3xl shadow-sm">
+
+                            <i data-lucide="navigation" class="w-4 h-4 text-yellow-500 mr-3"></i>
+
+                            <input v-model="formTask.address" type="text" placeholder="詳細地址" class="flex-1 outline-none bg-transparent text-sm">
+
+                        </div>
+
+                        <div class="bg-white p-4 rounded-3xl shadow-sm">
+
+                            <p class="text-[10px] font-bold text-gray-300 mb-2 uppercase">備註說明</p>
+
+                            <textarea v-model="formTask.note" placeholder="例如：預約號碼、必買商品..." class="w-full h-24 outline-none bg-transparent text-sm resize-none"></textarea>
+
+                        </div>
+
+                    </div>
+
+                    <div class="flex space-x-3 pt-2">
+
+                        <button @click="closeModal" class="flex-1 py-5 bg-white rounded-3xl font-bold text-gray-400 border border-gray-100">取消</button>
+
+                        <button @click="saveTask" class="flex-1 py-5 bg-yellow-400 text-white rounded-3xl font-bold shadow-lg shadow-yellow-100">儲存變更</button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </transition>
+
+
+
+    </div>
+
+
+
+    <script>
+
+        const { createApp, ref, computed, onMounted, watch, nextTick } = Vue;
+
+
+
+        createApp({
+
+            setup() {
+
+                const activeDay = ref(0);
+
+                const activeTab = ref('home');
+
+                const showAddModal = ref(false);
+
+                const showEditModal = ref(false);
+
+                const editingIdx = ref(null);
+
+                
+
+                const formTask = ref({ time: '', location: '', address: '', note: '', lat: 35.1545, lng: 129.1275 });
+
+                const transInput = ref('');
+
+                const transOutput = ref('');
+
+                const exchange = ref({ krw: 10000, twd: 238 });
+
+
+
+                // 行程資料 (含座標)
+
+                const schedule = ref([
+
+                    { date: '4/16', weekday: 'WED', tasks: [
+
+                        { time: '14:40', location: '桃園國際機場', address: '台灣桃園市大園區航站南路9號', note: 'BR164 中華航空', lat: 25.0797, lng: 128.9471783 },
+
+                        { time: '18:00', location: '抵達金海國際機場', address: '부산 강서구 공항진입로 108', note: '用kakaot 叫車回民宿', lat: 35.1728688, lng: 128.9382 },
+
+                        { time: '19:00', location: '廣安里民宿 Check-in', address: 'Busan Suyeong-gu Millaksubyeon-ro 49', note: '可以在房內看到廣安里大橋', lat: 35.1536438, lng: 129.1261540 },
+
+                        { time: '20:00', location: '水邊最高豬肉湯飯', address: '8번지 179 Millak-dong, Suyeong-gu, Busan, 南韓', note: '豬頸肉很厚，不會柴', lat: 35.1567466, lng: 129.1191328 },
+
+                        { time: '21:30', location: 'OLIVE YOUNG 廣安里', address: '부산 수영구 광안해변로 181', note: '大掃貨囉!!', lat: 35.1547583, lng: 129.1197477 }
+
+                    ]},
+
+                    { date: '4/17', weekday: 'THU', tasks: [
+
+                        { time: '11:00', location: 'Working Holiday', address: '南韓 Busan, Suyeong-gu, Gwanganhaebyeon-ro, 235 3층', note: '落地玻璃看出去就是廣安里沙灘和廣安大橋', lat: 35.1547583, lng: 129.1197477 },
+
+                        { time: '12:30', location: '白淺灘文化村', address: '1043 Yeongseon-dong 4(sa)-ga, Yeongdo-gu, Busan, 南韓', note: '獨特地形，小屋聚落依著海岸峭壁建造', lat: 35.0782798, lng: 129.0453198 },
+
+                        { time: '14:00', location: '松島海上纜車', address: '171 Songdohaebyeon-ro, Seo-gu, Busan, 南韓', note: '水晶車廂的地板事全透明的', lat: 35.0767082, lng: 129.0233564 },
+
+                        { time: '16:00', location: '甘川洞文化村', address: '203 Gamnae 2-ro, Saha-gu, Busan, 南韓', note: '有許多餐廳、咖啡廳和紀念品店', lat: 35.0974860, lng: 129.0105996 },
+
+                        { time: '18:00', location: 'YACHT HOLIC', address: '222 Gwanganhaebyeon-ro 54beon-gil, Suyeong-gu, Busan, 南韓', note: '廣安里海洋休閒中心報到', lat: 35.1461936, lng: 129.1159914 },
+
+                        { time: '19:30', location: '83Haechi 烤肉', address: '59 Millakbondong-ro 19beon-gil, Suyeong-gu, Busan, 南韓', note: '必點豬頸肉、豬五花、梅花豬', lat: 35.1575490, lng: 129.1258054 }
+
+                    ]},
+
+                    { date: '4/18', weekday: 'FRI', tasks: [
+
+                        { time: '10:30', location: 'ALL SUNDAY', address: '28 Gwangan-ro 61beon-gil, Suyeong-gu, Busan, 南韓', note: '招牌 Everything Bagel 一定要拿！', lat: 35.1549249, lng: 129.1205116 },
+
+                        { time: '11:30', location: '海雲台膠囊列車', address: '13 Dalmaji-gil 62beon-gil, Haeundae-gu, Busan, 南韓', note: '憑證RS26003902620', lat: 35.1579454, lng: 129.1731221 },
+
+                        { time: '12:00', location: 'Diart Coffee', address: '12 Cheongsapo-ro 128beon-gil, Haeundae-gu, Busan, 南韓', note: '必吃土耳其蜂蜜奶油麵包', lat: 35.1607271, lng: 129.1918696 },
+
+                        { time: '14:00', location: 'SKYLINE LUGE', address: '205 Gijanghaean-ro, Gijang-gun, Busan, 南韓', note: '玩斜坡滑車', lat: 35.1946145, lng: 129.2147843 },
+
+                        { time: '17:00', location: '松亭海岸列車', address: '60 Songjeongjungang-ro 6beon-gil, Haeundae-gu, Busan, 南韓', note: '憑證RS20664423947', lat: 35.1813116, lng: 129.1998868 },
+
+                        { time: '18:00', location: '成元亭烤腸', address: '南韓 Busan, Suyeong-gu, Gwangan-ro 61beonga-gil, 4 성원정양대창 1층', note: '有醬汁的烤腸，不會有腥味', lat: 35.1551563, lng: 129.1206363 },
+
+                        { time: '20:00', location: '無人機秀', address: '廣安里沙灘', note: '免費無人機表演', lat: 35.1531, lng: 129.1189 }
+
+                    ]},
+
+                    { date: '4/19', weekday: 'SAT', tasks: [
+
+                        { time: '12:00', location: ' 三五亭蔘雞湯', address: '11 Seomyeon-ro 68beon-gil, Busanjin District, Busan, 南韓', note: '雞肉軟嫩、湯頭清甜', lat: 35.1565813, lng: 129.0584166 },
+
+                        { time: '13:00', location: '西面樂天百貨',address: '772 Gaya-daero, Busanjin District, Busan, 南韓', note: '很多好逛的牌子', lat: 35.1571410, lng: 129.0563822 },
+
+                        { time: '18:00', location: '山莊1988', address: '97-6 Dongcheon-ro, Busanjin District, Busan, 南韓', note: '排骨非常大塊，燉煮到骨肉一撥就分離', lat: 35.1574631, lng: 129.0619445 }
+
+                    ]},
+
+                    { date: '4/20', weekday: 'SUN', tasks: [
+
+                        { time: '11:00', location: '海雲台寄放行李', address: '海雲台海水浴場', lat: 35.1602525, lng: 129.1604548 },
+
+                        { time: '12:00', location: '元祖鮑魚粥', address: '24 Haeundaehaebyeon-ro 298beon-gil, Haeundae-gu, Busan, 南韓', lat: 35.1601280, lng: 129.1665765 },
+
+                        { time: '13:00', location: '海理團路逛街', address: '510-7 U-dong, Haeundae-gu, Busan, 南韓', lat: 35.1648386, lng: 129.1576029 },
+
+
+                       { time: '16:00', location: '坐計程車前往機場', address: '108 Gonghangjinip-ro, Gangseo-gu, Busan, 南韓', lat: 35.1728728, lng: 128.9458000 }
+
+                    ]}
+
+                ]);
+
+
+
+                // 行李清單 (完整數據)
+
+                const checklist = ref([
+
+                    { title: '必需品', items: [
+
+                        { name: '身分證', checked: false }, { name: '護照', checked: false }, 
+
+                        { name: '現金', checked: false }, { name: '信用卡', checked: false }, 
+
+                        { name: '鑰匙', checked: false }
+
+                    ]},
+
+                    { title: '衣物飾品', items: [
+
+                        { name: '外套', checked: false }, { name: '鞋子', checked: false }, 
+
+                        { name: '拖鞋', checked: false }, { name: '睡衣', checked: false }, 
+
+                        { name: '項鍊', checked: false }, { name: '戒指', checked: false }, 
+
+                        { name: '內衣', checked: false }, { name: '內褲', checked: false }, 
+
+                        { name: '襪子', checked: false }, { name: '包包', checked: false }, 
+
+                        { name: '魔鏡', checked: false }
+
+                    ]},
+
+                    { title: '日常洗漱', items: [
+
+                        { name: '毛巾', checked: false }, { name: '浴巾', checked: false }, 
+
+                        { name: '牙刷', checked: false }, { name: '牙膏', checked: false }, 
+
+                        { name: '洗面乳', checked: false }, { name: '梳子', checked: false }, 
+
+                        { name: '鏡子', checked: false }, { name: '捲髮棒', checked: false }, 
+
+                        { name: '護髮', checked: false }
+
+                    ]},
+
+                    { title: '電子產品', items: [
+
+                        { name: '行動電源', checked: false }, { name: '耳機', checked: false }, 
+
+                        { name: '相機', checked: false }, { name: '腳架', checked: false }, 
+
+                        { name: '延長線', checked: false }, { name: '轉接頭', checked: false }, 
+
+                        { name: '充電線', checked: false }, { name: '充電頭', checked: false }
+
+                    ]},
+
+                    { title: '化妝品', items: [
+
+                        { name: '粉底液', checked: false }, { name: '定妝噴霧', checked: false }, 
+
+                        { name: '遮瑕', checked: false }, { name: '防曬', checked: false }, 
+
+                        { name: '眉筆', checked: false }, { name: '睫毛膏', checked: false }, 
+
+                        { name: '眼影', checked: false }, { name: '眼線', checked: false }, 
+
+                        { name: '修容', checked: false }, { name: '腮紅', checked: false }, 
+
+                        { name: '口紅', checked: false }, { name: '護唇膏', checked: false }, 
+
+                        { name: '卸妝乳', checked: false }, { name: '面膜', checked: false }, 
+
+                        { name: '隱形眼鏡', checked: false }, { name: '睫毛夾', checked: false }
+
+                    ]},
+
+                    { title: '雜物', items: [
+
+                        { name: '雨傘', checked: false }, { name: '胃藥', checked: false }, 
+
+                        { name: '衛生紙', checked: false }, { name: '濕紙巾', checked: false }
+
+                    ]}
+
+                ]);
+
+
+
+                const currentDayTasks = computed(() => schedule.value[activeDay.value].tasks);
+
+                
+
+                // 地圖與定位
+
+                let map;
+
+                let markers = [];
+
+                let userLocationMarker;
+
+
+
+                const initMap = () => {
+
+                    map = L.map('map', { zoomControl: false }).setView([35.1545, 129.1275], 13);
+
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(map);
+
+                };
+
+
+
+                const refreshMarkers = () => {
+
+                    if (!map) return;
+
+                    markers.forEach(m => map.removeLayer(m));
+
+                    markers = [];
+
+                    const tasks = currentDayTasks.value;
+
+                    const group = [];
+
+                    tasks.forEach((task, i) => {
+
+                        if (task.lat && task.lng) {
+
+                            const icon = L.divIcon({
+
+                                className: '',
+
+                                html: `<div class="custom-marker"><span>${i+1}</span></div>`,
+
+                                iconSize: [32, 32]
+
+                            });
+
+                            const marker = L.marker([task.lat, task.lng], { icon }).addTo(map)
+
+                                .bindPopup(`<div class="font-bold text-gray-800">${task.location}</div><div class="text-[10px] text-yellow-600 font-bold">${task.time}</div>`);
+
+                            markers.push(marker);
+
+                            group.push([task.lat, task.lng]);
+
+                        }
+
+                    });
+
+                    if (group.length > 0) map.fitBounds(group, { padding: [60, 60], maxZoom: 15 });
+
+                };
+
+
+
+                const locateUser = () => {
+
+                    if (!navigator.geolocation) return;
+
+                    navigator.geolocation.getCurrentPosition((pos) => {
+
+                        const { latitude, longitude } = pos.coords;
+
+                        if (userLocationMarker) map.removeLayer(userLocationMarker);
+
+                        const userIcon = L.divIcon({ className: 'user-location-marker', iconSize: [24, 24] });
+
+                        userLocationMarker = L.marker([latitude, longitude], { icon: userIcon }).addTo(map);
+
+                        map.setView([latitude, longitude], 15);
+
+                    });
+
+                };
+
+
+
+                // CRUD
+
+                const openAddModal = () => { showAddModal.value = true; };
+
+                const openEditModal = (idx) => {
+
+                    editingIdx.value = idx;
+
+                    formTask.value = { ...currentDayTasks.value[idx] };
+
+                    showEditModal.value = true;
+
+                };
+
+                const saveTask = () => {
+
+                    if (showEditModal.value) schedule.value[activeDay.value].tasks[editingIdx.value] = { ...formTask.value };
+
+                    else schedule.value[activeDay.value].tasks.push({ ...formTask.value });
+
+                    schedule.value[activeDay.value].tasks.sort((a,b) => a.time.localeCompare(b.time));
+
+                    closeModal();
+
+                    refreshMarkers();
+
+                };
+
+                const deleteTask = () => {
+
+                    if (confirm("確定刪除？")) {
+
+                        schedule.value[activeDay.value].tasks.splice(editingIdx.value, 1);
+
+                        closeModal();
+
+                        refreshMarkers();
+
+                    }
+
+                };
+
+                const closeModal = () => {
+
+                    showAddModal.value = false;
+
+                    showEditModal.value = false;
+
+                    formTask.value = { time: '', location: '', address: '', note: '', lat: 35.1545, lng: 129.1275 };
+
+                };
+
+
+
+                // 工具
+
+                const convertToTwd = () => exchange.value.twd = Math.round(exchange.value.krw / 42);
+
+                const convertToKrw = () => exchange.value.krw = Math.round(exchange.value.twd * 42);
+
+                const translateText = () => {
+
+                    const dict = { "你好": "안녕하세요 (An-nyeong-ha-se-yo)", "謝謝": "감사합니다 (Gam-sa-ham-ni-da)", "多少錢": "얼마예요? (Eol-ma-ye-yo?)", "地址": "주소 (Ju-so)" };
+
+                    transOutput.value = dict[transInput.value] || "對話範例：안녕하세요!";
+
+                };
+
+
+
+                onMounted(() => {
+
+                    initMap();
+
+                    refreshMarkers();
+
+                    lucide.createIcons();
+
+                });
+
+
+
+                watch(activeDay, () => {
+
+                    refreshMarkers();
+
+                    nextTick(() => lucide.createIcons());
+
+                });
+
+
+
+                watch(activeTab, (newTab) => {
+
+                    if (newTab === 'home') nextTick(() => { map.invalidateSize(); refreshMarkers(); });
+
+                    nextTick(() => lucide.createIcons());
+
+                });
+
+
+
+                return {
+
+                    activeDay, activeTab, schedule, checklist, currentDayTasks,
+
+                    showAddModal, showEditModal, formTask, openAddModal, openEditModal, saveTask, deleteTask, closeModal,
+
+                    exchange, convertToTwd, convertToKrw, transInput, transOutput, translateText, locateUser
+
+                };
+
+            }
+
+        }).mount('#app');
+
+    </script>
+
+
+
+    <style>
+
+        .animate-scale-up { animation: scale-up 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+
+        .animate-slide-up { animation: slide-up 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+
+        @keyframes scale-up { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .modal-enter-active, .modal-leave-active { transition: opacity 0.3s ease; }
+
+        .modal-enter-from, .modal-leave-to { opacity: 0; }
+
+    </style>
+
+</body>
+
+</html>
